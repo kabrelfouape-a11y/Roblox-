@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studio Vidéo 0$ (Shorts 9:16 / 16:9)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f8fafc;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; }
+    .app { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+    .card { background: var(--panel); border-radius: 12px; padding: 12px; }
+    .stage-wrap { display: flex; justify-content: center; background: #020617; border-radius: 10px; padding: 8px; }
+    canvas { max-width: 100%; max-height: 62vh; width: auto; height: auto; border-radius: 8px; display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-top: 10px; }
+    label { font-size: 12px; opacity: 0.88; display: block; margin-bottom: 4px; }
+    select, input, textarea, button {
+      width: 100%; border-radius: 8px; border: 1px solid #334155;
+      background: #0f172a; color: var(--text); padding: 8px; font-size: 14px;
+    }
+    input[type="range"] { padding: 4px 0; border: none; background: transparent; }
+    textarea { min-height: 90px; resize: vertical; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    button { cursor: pointer; font-weight: 600; border: none; background: var(--accent); color: #020617; }
+    button.sec { background: #334155; color: var(--text); }
+    button.rec { background: var(--ok); color: #020617; }
+    .bar { height: 8px; background: #0f172a; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .bar > div { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s; }
+    .meta { display: flex; justify-content: space-between; font-size: 13px; margin-top: 6px; opacity: 0.9; }
+    .hint { font-size: 12px; opacity: 0.82; margin-top: 6px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="stage-wrap">
+        <canvas id="stage" width="720" height="1280"></canvas>
+      </div>
+      <div class="bar"><div id="progressBar"></div></div>
+      <div class="meta">
+        <span id="timerText">00:00 / 01:30</span>
+        <span id="statusText">Prêt</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label>Format</label>
+          <select id="formatMode">
+            <option value="short916" selected>Short 9:16 (TikTok / Reels / Shorts)</option>
+            <option value="wide169">Horizontal 16:9 (YouTube)</option>
+          </select>
+        </div>
+        <div>
+          <label>Style</label>
+          <select id="styleMode">
+            <option value="sphere">Sphérique 2D</option>
+            <option value="roblox">Blocs 3D (style Roblox)</option>
+          </select>
+        </div>
+        <div>
+          <label>Durée (secondes)</label>
+          <input id="durationSec" type="number" min="10" max="300" value="90" />
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>Voix off (fichier audio)</label>
+          <input id="voiceFile" type="file" accept="audio/*" />
+        </div>
+        <div>
+          <label>Musique de fond (fichier audio)</label>
+          <input id="musicFile" type="file" accept="audio/*" />
+        </div>
+        <div>
+          <label>Bruitages auto (SFX)</label>
+          <select id="sfxMode">
+            <option value="on">Activés (chute/rebond/pas)</option>
+            <option value="off">Désactivés</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>Volume voix : <span id="voiceVolVal">100%</span></label>
+          <input id="voiceVol" type="range" min="0" max="150" value="100" />
+        </div>
+        <div>
+          <label>Volume musique : <span id="musicVolVal">20%</span></label>
+          <input id="musicVol" type="range" min="0" max="100" value="20" />
+        </div>
+        <div>
+          <label>Volume SFX : <span id="sfxVolVal">45%</span></label>
+          <input id="sfxVol" type="range" min="0" max="100" value="45" />
+        </div>
+      </div>
+
+      <div class="hint" id="audioInfo">Voix : aucune | Musique : aucune</div>
+
+      <div style="margin-top:10px;">
+        <label>Sous-titres intégrés (1 ligne = 1 scène)</label>
+        <textarea id="scriptInput">Salut ! Aujourd'hui on teste une animation de 1 minute 30.
+Format Short 9:16 prêt pour TikTok, Reels et YouTube Shorts.
+La voix off, la musique de fond et les bruitages sont mixés ensemble.
+Quand les sphères retombent au sol, un bruitage de chute se déclenche.
+Fin de la séquence, abonne-toi pour la suite !</textarea>
+      </div>
+
+      <div class="actions">
+        <button id="previewBtn">Aperçu</button>
+        <button id="recordBtn" class="rec">Exporter vidéo + mix audio + sous-titres</button>
+        <button id="stopBtn" class="sec">Stop</button>
+        <a id="downloadLink" style="display:none; align-self:center; color:#38bdf8; font-weight:600;">Télécharger la vidéo</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("stage");
+    const ctx = canvas.getContext("2d");
+    const formatMode = document.getElementById("formatMode");
+    const styleMode = document.getElementById("styleMode");
+    const durationSec = document.getElementById("durationSec");
+    const voiceFile = document.getElementById("voiceFile");
+    const musicFile = document.getElementById("musicFile");
+    const voiceVol = document.getElementById("voiceVol");
+    const musicVol = document.getElementById("musicVol");
+    const sfxMode = document.getElementById("sfxMode");
+    const sfxVol = document.getElementById("sfxVol");
+    const voiceVolVal = document.getElementById("voiceVolVal");
+    const musicVolVal = document.getElementById("musicVolVal");
+    const sfxVolVal = document.getElementById("sfxVolVal");
+    const audioInfo = document.getElementById("audioInfo");
+    const scriptInput = document.getElementById("scriptInput");
+    const progressBar = document.getElementById("progressBar");
+    const timerText = document.getElementById("timerText");
+    const statusText = document.getElementById("statusText");
+    const downloadLink = document.getElementById("downloadLink");
+
+    let rafId = null;
+    let recorder = null;
+    let chunks = [];
+    let startTime = 0;
+
+    let audioCtx = null;
+    let masterDest = null;
+    let voiceEl = null, voiceUrl = null, voiceGain = null, voiceConnected = false;
+    let musicEl = null, musicUrl = null, musicGain = null, musicConnected = false;
+    let sfxGain = null;
+
+    let prevBounce = [0, 0];
+    let lastStepTick = -1;
+
+    const fmt = (s) => {
+      const m = String(Math.floor(s / 60)).padStart(2, "0");
+      const r = String(Math.floor(s % 60)).padStart(2, "0");
+      return `${m}:${r}`;
+    };
+
+    function applyFormat() {
+      if (formatMode.value === "wide169") {
+        canvas.width = 1280;
+        canvas.height = 720;
+      } else {
+        canvas.width = 720;
+        canvas.height = 1280;
+      }
+      drawFrame(0, getLines()[0]);
+    }
+    formatMode.addEventListener("change", applyFormat);
+
+    function updateLabels() {
+      voiceVolVal.textContent = `${voiceVol.value}%`;
+      musicVolVal.textContent = `${musicVol.value}%`;
+      sfxVolVal.textContent = `${sfxVol.value}%`;
+      if (voiceGain) voiceGain.gain.value = Number(voiceVol.value) / 100;
+      if (musicGain) musicGain.gain.value = Number(musicVol.value) / 100;
+      if (sfxGain) sfxGain.gain.value = Number(sfxVol.value) / 100;
+    }
+    [voiceVol, musicVol, sfxVol].forEach(el => el.addEventListener("input", updateLabels));
+
+    function updateAudioInfo() {
+      const v = voiceFile.files?.[0]?.name || "aucune";
+      const m = musicFile.files?.[0]?.name || "aucune";
+      audioInfo.textContent = `Voix : ${v} | Musique : ${m}`;
+    }
+
+    voiceFile.addEventListener("change", () => {
+      const file = voiceFile.files?.[0];
+      if (!file) return;
+      if (voiceUrl) URL.revokeObjectURL(voiceUrl);
+      voiceUrl = URL.createObjectURL(file);
+      voiceEl = new Audio(voiceUrl);
+      voiceEl.preload = "auto";
+      voiceConnected = false;
+      voiceEl.addEventListener("loadedmetadata", () => {
+        const sec = Math.round(voiceEl.duration);
+        if (sec > 0) durationSec.value = Math.min(300, Math.max(10, sec));
+      }, { once: true });
+      updateAudioInfo();
+    });
+
+    musicFile.addEventListener("change", () => {
+      const file = musicFile.files?.[0];
+      if (!file) return;
+      if (musicUrl) URL.revokeObjectURL(musicUrl);
+      musicUrl = URL.createObjectURL(file);
+      musicEl = new Audio(musicUrl);
+      musicEl.loop = true;
+      musicEl.preload = "auto";
+      musicConnected = false;
+      updateAudioInfo();
+    });
+
+    async function ensureAudioGraph() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+        masterDest = audioCtx.createMediaStreamDestination();
+        sfxGain = audioCtx.createGain();
+        sfxGain.connect(audioCtx.destination);
+        sfxGain.connect(masterDest);
+      }
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume().catch(() => {});
+      }
+
+      if (voiceEl && !voiceConnected) {
+        const src = audioCtx.createMediaElementSource(voiceEl);
+        voiceGain = audioCtx.createGain();
+        src.connect(voiceGain);
+        voiceGain.connect(audioCtx.destination);
+        voiceGain.connect(masterDest);
+        voiceConnected = true;
+      }
+
+      if (musicEl && !musicConnected) {
+        const src = audioCtx.createMediaElementSource(musicEl);
+        musicGain = audioCtx.createGain();
+        src.connect(musicGain);
+        musicGain.connect(audioCtx.destination);
+        musicGain.connect(masterDest);
+        musicConnected = true;
+      }
+
+      updateLabels();
+      return masterDest.stream;
+    }
+
+    function playThudSfx(freqStart = 170, freqEnd = 45, duration = 0.14) {
+      if (sfxMode.value !== "on" || !audioCtx || !sfxGain) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freqStart, now);
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, now + duration);
+
+      gain.gain.setValueAtTime(0.55, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(sfxGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function getLines() {
+      const lines = scriptInput.value.split("\n").map(l => l.trim()).filter(Boolean);
+      return lines.length ? lines : ["Animation en cours..."];
+    }
+
+    function wrapText(text, maxWidth) {
+      const words = text.split(/\s+/);
+      const lines = [];
+      let current = "";
+      for (const w of words) {
+        const test = current ? `${current} ${w}` : w;
+        if (ctx.measureText(test).width <= maxWidth) current = test;
+        else {
+          if (current) lines.push(current);
+          current = w;
+        }
+      }
+      if (current) lines.push(current);
+      return lines.slice(0, 3);
+    }
+
+    function drawCaption(line) {
+      const isShort = canvas.height > canvas.width;
+      const fontSize = isShort ? 34 : 32;
+      ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+
+      const marginX = isShort ? 44 : 90;
+      const boxW = canvas.width - marginX * 2;
+      const wrapped = wrapText(line, boxW - 48);
+      const lineH = fontSize + 10;
+      const boxH = wrapped.length * lineH + 28;
+      const boxY = isShort ? canvas.height - boxH - 140 : canvas.height - boxH - 28;
+
+      ctx.fillStyle = "rgba(2, 6, 23, 0.84)";
+      ctx.fillRect(marginX, boxY, boxW, boxH);
+
+      ctx.fillStyle = "#f8fafc";
+      wrapped.forEach((txt, i) => {
+        ctx.fillText(txt, canvas.width / 2, boxY + 28 + fontSize * 0.8 + i * lineH);
+      });
+    }
+
+    function drawSphereScene(t, line) {
+      const w = canvas.width, h = canvas.height;
+      const isShort = h > w;
+
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, "#1d4ed8");
+      grad.addColorStop(1, "#0f172a");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      const groundY = isShort ? h * 0.64 : h * 0.72;
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(0, groundY, w, h - groundY);
+
+      const radius = isShort ? 74 : 82;
+      const chars = isShort
+        ? [
+            { x: w * 0.32, color: "#f97316", phase: 0 },
+            { x: w * 0.68, color: "#22c55e", phase: 1.6 }
+          ]
+        : [
+            { x: w * 0.34, color: "#f97316", phase: 0 },
+            { x: w * 0.66, color: "#22c55e", phase: 1.6 }
+          ];
+
+      chars.forEach((c, i) => {
+        const bounce = Math.abs(Math.sin(t * 3.2 + c.phase)) * (isShort ? 95 : 75);
+        if (prevBounce[i] > 14 && bounce <= 14) {
+          playThudSfx(i === 0 ? 185 : 150, 42, 0.14);
+        }
+        prevBounce[i] = bounce;
+
+        const y = groundY - radius - bounce;
+        const squash = 1 + Math.sin(t * 6.4 + c.phase) * 0.08;
+
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.beginPath();
+        ctx.ellipse(c.x, groundY + 14, radius - bounce * 0.3, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(c.x, y);
+        ctx.scale(squash, 2 - squash);
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        const blink = Math.sin(t * 1.7 + i) > 0.96 ? 4 : 13;
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.ellipse(-26, -13, 13, blink, 0, 0, Math.PI * 2);
+        ctx.ellipse(26, -13, 13, blink, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#020617";
+        ctx.beginPath();
+        ctx.arc(-26, -13, 5.5, 0, Math.PI * 2);
+        ctx.arc(26, -13, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#020617";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 20, 22, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      drawCaption(line);
+    }
+
+    function drawRobloxScene(t, line) {
+      const w = canvas.width, h = canvas.height;
+      const isShort = h > w;
+
+      ctx.fillStyle = "#0ea5e9";
+      ctx.fillRect(0, 0, w, h);
+
+      const stepSlot = Math.floor(t * 3.8);
+      if (stepSlot !== lastStepTick) {
+        lastStepTick = stepSlot;
+        playThudSfx(120, 65, 0.06);
+      }
+
+      const camShift = Math.sin(t * 0.8) * (isShort ? 45 : 90);
+      const groundY = isShort ? h * 0.64 : h * 0.64;
+      ctx.fillStyle = "#15803d";
+      ctx.fillRect(0, groundY, w, h - groundY);
+
+      for (let i = 0; i < 5; i++) {
+        const bx = (isShort ? -60 : 140) + i * (isShort ? 180 : 230) + camShift * 0.4;
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(bx, groundY - 80 - (i % 2) * 35, 84, 80 + (i % 2) * 35);
+      }
+
+      const drawRig = (x, shirt, pants, phase) => {
+        const bob = Math.sin(t * 6 + phase) * 10;
+        const swing = Math.sin(t * 6 + phase) * 24;
+        const footY = groundY + 10;
+
+        ctx.fillStyle = pants;
+        ctx.fillRect(x - 34, footY - 95 + swing * 0.4, 28, 95);
+        ctx.fillRect(x + 6, footY - 95 - swing * 0.4, 28, 95);
+
+        ctx.fillStyle = shirt;
+        ctx.fillRect(x - 42, footY - 210 + bob, 84, 118);
+
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(x - 74, footY - 205 - swing * 0.5, 28, 95);
+        ctx.fillRect(x + 46, footY - 205 + swing * 0.5, 28, 95);
+
+        ctx.fillRect(x - 38, footY - 295 + bob, 76, 76);
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(x - 20, footY - 268 + bob, 10, 14);
+        ctx.fillRect(x + 10, footY - 268 + bob, 10, 14);
+        ctx.fillRect(x - 16, footY - 242 + bob, 32, 6);
+      };
+
+      drawRig(w * 0.36 + camShift, "#ef4444", "#2563eb", 0);
+      drawRig(w * 0.64 + camShift, "#a855f7", "#1e293b", 2);
+
+      drawCaption(line);
+    }
+
+    function drawFrame(t, line) {
+      if (styleMode.value === "roblox") drawRobloxScene(t, line);
+      else drawSphereScene(t, line);
+    }
+
+    function stopAll() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (voiceEl) { voiceEl.pause(); voiceEl.currentTime = 0; }
+      if (musicEl) { musicEl.pause(); musicEl.currentTime = 0; }
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      statusText.textContent = "Arrêté";
+    }
+
+    function pickMimeType() {
+      const types = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+      for (const t of types) {
+        if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t)) return t;
+      }
+      return "";
+    }
+
+    async function runLoop(totalSec, recording) {
+      stopAll();
+      prevBounce = [0, 0];
+      lastStepTick = -1;
+
+      const lines = getLines();
+      startTime = performance.now();
+      downloadLink.style.display = "none";
+
+      const audioStream = await ensureAudioGraph();
+
+      if (recording) {
+        if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
+          statusText.textContent = "Export non supporté sur ce navigateur";
+          return;
+        }
+        const videoStream = canvas.captureStream(30);
+        const tracks = [...videoStream.getVideoTracks()];
+        if (audioStream) tracks.push(...audioStream.getAudioTracks());
+        const combined = new MediaStream(tracks);
+
+        const mimeType = pickMimeType();
+        chunks = [];
+        recorder = mimeType ? new MediaRecorder(combined, { mimeType }) : new MediaRecorder(combined);
+        recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        recorder.onstop = () => {
+          const type = mimeType || "video/webm";
+          const ext = type.includes("mp4") ? "mp4" : "webm";
+          const tag = formatMode.value === "short916" ? "short_9x16" : "yt_16x9";
+          const blob = new Blob(chunks, { type });
+          const url = URL.createObjectURL(blob);
+          downloadLink.href = url;
+          downloadLink.download = `video_${tag}_${totalSec}s.${ext}`;
+          downloadLink.textContent = `Télécharger (${tag}, ${totalSec}s .${ext})`;
+          downloadLink.style.display = "inline";
+          statusText.textContent = "Vidéo prête";
+        };
+        recorder.start();
+        statusText.textContent = "Export (vidéo + mix audio)...";
+      } else {
+        statusText.textContent = "Aperçu en cours";
+      }
+
+      if (voiceEl) { voiceEl.currentTime = 0; voiceEl.play().catch(() => {}); }
+      if (musicEl) { musicEl.currentTime = 0; musicEl.play().catch(() => {}); }
+
+      const tick = (now) => {
+        const elapsed = (now - startTime) / 1000;
+        const clamped = Math.min(elapsed, totalSec);
+        const idx = Math.min(lines.length - 1, Math.floor((clamped / totalSec) * lines.length));
+
+        drawFrame(elapsed, lines[idx]);
+
+        progressBar.style.width = `${(clamped / totalSec) * 100}%`;
+        timerText.textContent = `${fmt(clamped)} / ${fmt(totalSec)}`;
+
+        if (elapsed < totalSec) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          if (voiceEl) voiceEl.pause();
+          if (musicEl) musicEl.pause();
+          if (recorder && recorder.state !== "inactive") recorder.stop();
+          statusText.textContent = "Terminé";
+        }
+      };
+
+      rafId = requestAnimationFrame(tick);
+    }
+
+    document.getElementById("previewBtn").addEventListener("click", () => {
+      runLoop(Math.max(10, Number(durationSec.value) || 90), false);
+    });
+    document.getElementById("recordBtn").addEventListener("click", () => {
+      runLoop(Math.max(10, Number(durationSec.value) || 90), true);
+    });
+    document.getElementById("stopBtn").addEventListener("click", stopAll);
+
+    applyFormat();
+  </script>
+</body>
+</html>
